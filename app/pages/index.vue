@@ -1,62 +1,112 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from '#imports'
-import { defineLocalBusiness, defineWebPage, useSchemaOrg } from '#imports'
+import { defineLocalBusiness, useSchemaOrg } from '#imports'
 
-/**
- * Technical setup & Page Metadata
- */
 definePageMeta({
   colorMode: 'light'
 })
 
-// Data source from the prompt's provided API
+// Defensive Helpers
+function cleanString(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const result = value.trim().replace(/\s+/g, ' ')
+  return (!result || result.toLowerCase() === 'n/a') ? '' : result
+}
+
+function safeArray<T = unknown>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : []
+}
+
+function safeNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+// Data Fetching
 const { data: live } = await useFetch('/api/info.json', {
   default: () => null
 })
 
-// Helper for cleaning and normalization
-const clean = (val: unknown): string => {
-  if (typeof val !== 'string') return ''
-  const trimmed = val.trim().replace(/\s+/g, ' ')
-  return (trimmed.toLowerCase() === 'n/a' || !trimmed) ? '' : trimmed
-}
-
-const b = computed(() => live.value || {
-  title: 'G&Z Legal Nexus',
-  category: 'Law firm',
-  phone: '+92 345 4219927',
-  address: 'Chamber 15, Tufail market, Tufail Rd, opposite Cantt courts, Cantt, Lahore, 54810, Pakistan',
-  complete_address: {
-    street: 'Chamber 15, Tufail market, Tufail Rd, opposite Cantt courts',
-    city: 'Lahore',
-    borough: 'Cantt',
-    postal_code: '54810',
-    country: 'PK'
-  },
-  open_hours: {
-    Monday: ['8 AM–3 PM'],
-    Tuesday: ['8 AM–3 PM'],
-    Wednesday: ['8 AM–3 PM'],
-    Thursday: ['8 AM–3 PM'],
-    Friday: ['8 AM–3 PM'],
-    Saturday: ['8 AM–3 PM'],
-    Sunday: ['Closed']
-  },
-  latitude: 31.5452682,
-  longitude: 74.3798302,
-  timezone: 'Asia/Karachi'
+// Single Source of Truth
+const b = computed(() => {
+  const data = live.value || {
+    title: "G&Z Legal Nexus",
+    category: "Law firm",
+    categories: ["Law firm"],
+    address: "Chamber 15, Tufail market, Tufail Rd, opposite Cantt courts, Cantt, Lahore, 54810, Pakistan",
+    phone: "+92 345 4219927",
+    latitude: 31.5452682,
+    longitude: 74.3798302,
+    longtitude: 74.3798302,
+    timezone: "Asia/Karachi",
+    open_hours: {
+      "Friday": ["8 AM–3 PM"],
+      "Monday": ["8 AM–3 PM"],
+      "Saturday": ["8 AM–3 PM"],
+      "Sunday": ["Closed"],
+      "Thursday": ["8 AM–3 PM"],
+      "Tuesday": ["8 AM–3 PM"],
+      "Wednesday": ["8 AM–3 PM"]
+    },
+    complete_address: {
+      borough: "Cantt",
+      street: "Chamber 15, Tufail market, Tufail Rd, opposite Cantt courts",
+      city: "Lahore",
+      postal_code: "54810",
+      country: "PK"
+    }
+  }
+  return data
 })
 
-const businessName = computed(() => clean(b.value?.title) || 'G&Z Legal Nexus')
-const category = computed(() => clean(b.value?.category) || 'Law firm')
-const city = computed(() => clean(b.value?.complete_address?.city) || 'Lahore')
+// State
+const isMenuOpen = ref(false)
+const todayDay = ref<string | null>(null)
+const contactStatus = ref<'idle' | 'sending' | 'success' | 'error'>('idle')
+const form = reactive({
+  name: '',
+  email: '',
+  phone: '',
+  message: '',
+  website: '' // Honeypot
+})
+
+onMounted(() => {
+  try {
+    const options: Intl.DateTimeFormatOptions = { weekday: 'long' }
+    const tz = b.value?.timezone || 'UTC'
+    todayDay.value = new Intl.DateTimeFormat('en-US', { ...options, timeZone: tz }).format(new Date())
+  } catch {
+    todayDay.value = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date())
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') isMenuOpen.value = false
+  })
+})
+
+// Computed SEO & Links
+const businessTitle = computed(() => cleanString(b.value?.title) || 'G&Z Legal Nexus')
+const businessCategory = computed(() => cleanString(b.value?.category) || 'Law firm')
+const businessCity = computed(() => cleanString(b.value?.complete_address?.city) || 'Lahore')
+const businessPhone = computed(() => cleanString(b.value?.phone))
+const businessEmail = computed(() => safeArray<string>(b.value?.emails)?.[0] || '')
+const mapsUrl = computed(() => {
+  const lat = safeNumber(b.value?.latitude)
+  const lng = safeNumber(b.value?.longitude ?? b.value?.longtitude)
+  if (lat && lng) return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  const addr = encodeURIComponent(cleanString(b.value?.address))
+  return addr ? `https://www.google.com/maps/dir/?api=1&destination=${addr}` : '#'
+})
+
+const isClosed = computed(() => b.value?.status?.toLowerCase().includes('closed'))
 
 // SEO
 useSeoMeta({
-  title: `${businessName.value} | Professional ${category.value} in ${city.value}`,
-  description: `G&Z Legal Nexus is a professional law firm located in Cantt, Lahore, opposite Cantt courts. Providing dedicated legal services and advocacy.`,
-  ogTitle: `${businessName.value} | Legal Advocacy in ${city.value}`,
-  ogDescription: `Dedicated legal representation and consultation at G&Z Legal Nexus, conveniently located near the Cantt courts in Lahore.`,
+  title: `${businessTitle.value} | ${businessCategory.value} in ${businessCity.value}`,
+  description: `Professional legal services at ${businessTitle.value} in ${businessCity.value}. Located near Cantt Courts, providing expert legal advocacy and consultation.`,
+  ogTitle: `${businessTitle.value} | Legal Advocacy in ${businessCity.value}`,
+  ogDescription: `Dedicated legal representation and counsel at ${businessTitle.value}. Conveniently located near Cantt Courts, Lahore.`,
   ogType: 'website',
   twitterCard: 'summary_large_image'
 })
@@ -68,7 +118,7 @@ useHead({
   }
 })
 
-// Mandatory OG Images
+// OG Images
 defineOgImage(
   'BusinessInfo.takumi',
   {},
@@ -89,575 +139,467 @@ defineOgImage(
   }
 )
 
-// Structured Data
+// Schema
 useSchemaOrg([
-  defineWebPage(),
   defineLocalBusiness({
-    name: businessName.value,
+    name: businessTitle.value,
     address: {
       streetAddress: b.value?.complete_address?.street,
       addressLocality: b.value?.complete_address?.city,
-      addressRegion: b.value?.complete_address?.borough,
       postalCode: b.value?.complete_address?.postal_code,
       addressCountry: b.value?.complete_address?.country
     },
+    telephone: b.value?.phone,
     geo: {
       latitude: b.value?.latitude,
-      longitude: b.value?.longitude || b.value?.longtitude
-    },
-    telephone: b.value?.phone,
-    openingHoursSpecification: Object.entries(b.value?.open_hours || {}).map(([day, ranges]) => ({
-      dayOfWeek: day,
-      opens: ranges?.[0]?.split('–')?.[0] || '08:00',
-      closes: ranges?.[0]?.split('–')?.[1] || '15:00'
-    }))
+      longitude: b.value?.longitude ?? b.value?.longtitude
+    }
   })
 ])
 
-/**
- * Logic: Opening Hours & Navigation
- */
-const isMenuOpen = ref(false)
-const currentDay = ref<string | null>(null)
-
-onMounted(() => {
-  try {
-    const today = new Intl.DateTimeFormat('en-US', { 
-      weekday: 'long', 
-      timeZone: b.value?.timezone || 'Asia/Karachi' 
-    }).format(new Date())
-    currentDay.value = today
-  } catch (e) {
-    currentDay.value = new Date().toLocaleDateString('en-US', { weekday: 'long' })
-  }
-})
-
-const navLinks = [
-  { name: 'Services', href: '#services' },
-  { name: 'About', href: '#about' },
-  { name: 'Location', href: '#location' },
-  { name: 'FAQ', href: '#faq' },
-  { name: 'Contact', href: '#contact' }
-]
-
-/**
- * Logic: Contact Form
- */
-const formStatus = ref<'idle' | 'sending' | 'success' | 'error'>('idle')
-const formData = ref({
-  name: '',
-  email: '',
-  phone: '',
-  message: '',
-  website: '' // Honeypot
-})
-
-const handleFormSubmit = () => {
-  if (formData.value.website) {
-    formStatus.value = 'success'
+// Form Handler
+const handleSubmit = () => {
+  if (form.website) {
+    contactStatus.value = 'success'
     return
   }
+  
+  if (!form.name || !form.email || !form.message) return
 
-  if (!formData.value.name || !formData.value.email || !formData.value.message) {
-    return
-  }
-
-  const recipient = b.value?.emails?.[0] || 'info@gzlegalnexus.com'
-  const subject = encodeURIComponent(`Enquiry from ${formData.value.name} - G&Z Legal Nexus Website`)
+  contactStatus.value = 'sending'
+  
+  const subject = encodeURIComponent(`Enquiry from ${form.name} via Website`)
   const body = encodeURIComponent(
-    `Name: ${formData.value.name}\n` +
-    `Email: ${formData.value.email}\n` +
-    `Phone: ${formData.value.phone || 'Not provided'}\n\n` +
-    `Message:\n${formData.value.message}`
+    `Name: ${form.name}\n` +
+    `Email: ${form.email}\n` +
+    `Phone: ${form.phone || 'Not provided'}\n\n` +
+    `Message:\n${form.message}`
   )
-
-  window.location.href = `mailto:${recipient}?subject=${subject}&body=${body}`
-  formStatus.value = 'success'
+  
+  const mailto = `mailto:${businessEmail.value}?subject=${subject}&body=${body}`
+  window.location.href = mailto
+  
+  setTimeout(() => {
+    contactStatus.value = 'success'
+  }, 500)
 }
 
-const closeMenu = () => { isMenuOpen.value = false }
-
-// Stock Image Fallbacks (Professional Legal Context)
-const heroImg = "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&q=80&w=1600" // Law library/justice
-const aboutImg = "https://images.unsplash.com/photo-1505664194779-8beaceb93744?auto=format&fit=crop&q=80&w=1000" // Scales
+// Navigation
+const navLinks = computed(() => {
+  const links = [
+    { label: 'About', to: '#about' },
+    { label: 'Services', to: '#services' }
+  ]
+  if (b.value?.open_hours) links.push({ label: 'Hours', to: '#hours' })
+  links.push({ label: 'Location', to: '#location' })
+  links.push({ label: 'Contact', to: '#contact' })
+  return links
+})
 </script>
 
 <template>
-  <div class="min-h-dvh bg-white text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900"
-       style="--brand: #1e3a8a; --brand-dark: #1e3a8a; --brand-soft: #eff6ff; --brand-ink: #1e3a8a;">
+  <div class="min-h-dvh font-sans text-slate-900 bg-white selection:bg-slate-200"
+    style="--brand: #1e293b; --brand-dark: #0f172a; --brand-soft: #f1f5f9; --brand-ink: #1e293b;">
     
-    <!-- Accessibility: Skip to Content -->
-    <a href="#main-content" 
-       class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-blue-900 focus:border-2 focus:border-blue-900 focus:rounded-md">
-      Skip to content
-    </a>
-
-    <!-- Header & Navigation -->
-    <header class="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-100">
-      <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
-        <div class="flex-shrink-0">
-          <a href="#" class="text-xl sm:text-2xl font-bold tracking-tight text-blue-900">
-            {{ businessName }}
-          </a>
-        </div>
-
+    <!-- Header -->
+    <header class="fixed top-0 z-50 w-full bg-white/95 backdrop-blur-sm border-b border-slate-100">
+      <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+        <a href="#" class="text-xl font-bold tracking-tight text-slate-900">{{ businessTitle }}</a>
+        
         <!-- Desktop Nav -->
-        <div class="hidden md:flex items-center space-x-8">
-          <a v-for="link in navLinks" 
-             :key="link.name" 
-             :href="link.href" 
-             class="text-sm font-medium text-slate-600 hover:text-blue-900 transition-colors">
-            {{ link.name }}
+        <div class="hidden md:flex items-center gap-8">
+          <a v-for="link in navLinks" :key="link.to" :href="link.to" 
+             class="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors">
+            {{ link.label }}
           </a>
-          <UButton :to="`tel:${b?.phone}`" 
-                   color="blue" 
-                   variant="solid" 
-                   size="md" 
-                   class="bg-(--brand) hover:bg-(--brand-dark) px-6 rounded-lg font-semibold">
-            Call Office
+          <UButton v-if="businessPhone && !isClosed" :href="`tel:${businessPhone}`" color="neutral" size="lg" class="rounded-full bg-(--brand) hover:bg-(--brand-dark) text-white border-none">
+            Call Now
           </UButton>
         </div>
 
-        <!-- Mobile Menu Toggle -->
-        <div class="md:hidden">
-          <button @click="isMenuOpen = !isMenuOpen" 
-                  class="p-2 text-slate-600 hover:text-blue-900 focus:outline-hidden"
-                  :aria-expanded="isMenuOpen"
-                  aria-controls="mobile-menu"
-                  aria-label="Toggle navigation menu">
-            <UIcon :name="isMenuOpen ? 'i-lucide-x' : 'i-lucide-menu'" class="size-6" />
-          </button>
-        </div>
+        <!-- Mobile Toggle -->
+        <button class="md:hidden p-2 text-slate-600" @click="isMenuOpen = !isMenuOpen" :aria-expanded="isMenuOpen" aria-controls="mobile-menu">
+          <UIcon :name="isMenuOpen ? 'i-lucide-x' : 'i-lucide-menu'" class="size-6" />
+        </button>
       </nav>
 
-      <!-- Mobile Nav Overlay -->
-      <transition 
-        enter-active-class="transition duration-200 ease-out"
-        enter-from-class="opacity-0 -translate-y-4"
-        enter-to-class="opacity-100 translate-y-0"
-        leave-active-class="transition duration-150 ease-in"
-        leave-from-class="opacity-100 translate-y-0"
+      <!-- Mobile Menu -->
+      <Transition 
+        enter-active-class="transition duration-200 ease-out" 
+        enter-from-class="opacity-0 -translate-y-4" 
+        enter-to-class="opacity-100 translate-y-0" 
+        leave-active-class="transition duration-150 ease-in" 
+        leave-from-class="opacity-100 translate-y-0" 
         leave-to-class="opacity-0 -translate-y-4">
-        <div v-if="isMenuOpen" 
-             id="mobile-menu"
-             class="md:hidden absolute top-full left-0 w-full bg-white border-b border-slate-100 shadow-xl px-4 py-6 flex flex-col space-y-4">
-          <a v-for="link in navLinks" 
-             :key="link.name" 
-             :href="link.href" 
-             @click="closeMenu"
-             class="text-lg font-medium text-slate-700 py-2 border-b border-slate-50 last:border-0">
-            {{ link.name }}
-          </a>
-          <div class="pt-4 flex flex-col space-y-3">
-            <UButton :to="`tel:${b?.phone}`" 
-                     color="blue" 
-                     block 
-                     size="lg"
-                     class="bg-(--brand) hover:bg-(--brand-dark)">
-              Call {{ b?.phone }}
+        <div v-if="isMenuOpen" id="mobile-menu" class="md:hidden bg-white border-b border-slate-100 absolute w-full px-4 py-6 shadow-xl">
+          <div class="flex flex-col gap-4">
+            <a v-for="link in navLinks" :key="link.to" :href="link.to" @click="isMenuOpen = false"
+               class="text-lg font-medium text-slate-700 py-2 border-b border-slate-50 last:border-0">
+              {{ link.label }}
+            </a>
+            <UButton v-if="businessPhone && !isClosed" :href="`tel:${businessPhone}`" block color="neutral" size="xl" class="mt-4 bg-(--brand) text-white border-none">
+              Call Now
             </UButton>
           </div>
         </div>
-      </transition>
+      </Transition>
     </header>
 
-    <main id="main-content">
+    <main class="pt-20">
       <!-- Hero Section -->
-      <section class="relative bg-slate-900 min-h-[80dvh] flex items-center overflow-hidden">
+      <section class="relative min-h-[80dvh] flex items-center overflow-hidden">
         <div class="absolute inset-0 z-0">
-          <img :src="heroImg" 
-               alt="Legal Chambers in Lahore" 
-               class="w-full h-full object-cover opacity-30 grayscale-[20%]"
-               loading="eager"
-               fetchpriority="high"
-               decoding="async">
-          <div class="absolute inset-0 bg-linear-to-t from-slate-900 via-slate-900/60 to-transparent"></div>
+          <img src="https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&q=80&w=1920" 
+               alt="Legal Advocacy" 
+               class="size-full object-cover brightness-[0.4]"
+               width="1920" height="1080"
+               fetchpriority="high" loading="eager"
+               referrerpolicy="no-referrer" />
         </div>
         
-        <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-32 text-center lg:text-left grid lg:grid-cols-2 gap-12 items-center">
-          <div class="animate-in fade-in slide-in-from-bottom-8 duration-700">
-            <UBadge variant="subtle" color="blue" class="mb-6 px-3 py-1 text-sm font-semibold uppercase tracking-wider bg-blue-900/20 text-blue-200">
-              Professional Legal Advocacy
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full py-20 text-center md:text-left">
+          <div class="max-w-2xl">
+            <UBadge color="neutral" variant="soft" class="mb-4 bg-white/10 text-white border-none backdrop-blur-md">
+              Professional Legal Counsel
             </UBadge>
-            <h1 class="text-4xl sm:text-5xl lg:text-7xl font-extrabold text-white leading-tight text-pretty mb-6">
-              {{ businessName }}
+            <h1 class="text-4xl md:text-6xl font-bold text-white mb-6 tracking-tight text-balance">
+              {{ businessTitle }}
             </h1>
-            <p class="text-xl sm:text-2xl text-slate-300 mb-10 max-w-2xl mx-auto lg:mx-0 text-pretty font-light leading-relaxed">
-              Committed legal representation in Lahore. Strategically located opposite Cantt Courts to provide swift, professional assistance for all your legal matters.
+            <p class="text-xl text-slate-200 mb-10 leading-relaxed text-pretty">
+              Providing expert legal advocacy and committed representation in {{ businessCity }}. Conveniently located near the Cantt Courts to serve your legal needs with integrity.
             </p>
-            <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
-              <UButton :to="`tel:${b?.phone}`" 
-                       size="xl" 
-                       class="bg-(--brand) hover:bg-(--brand-dark) px-8 h-14 rounded-xl text-lg font-bold w-full sm:w-auto shadow-lg shadow-blue-900/20">
-                Get Consultation
+            <div class="flex flex-col sm:flex-row gap-4 justify-center md:justify-start">
+              <UButton v-if="businessPhone && !isClosed" :href="`tel:${businessPhone}`" size="xl" class="px-8 bg-white text-slate-900 hover:bg-slate-100 border-none rounded-lg font-bold">
+                Consult With Us
               </UButton>
-              <UButton href="#location" 
-                       variant="outline" 
-                       size="xl" 
-                       class="border-white/20 text-white hover:bg-white/10 px-8 h-14 rounded-xl text-lg font-bold w-full sm:w-auto">
-                Visit Chamber
+              <UButton :href="mapsUrl" target="_blank" size="xl" variant="outline" class="px-8 border-white text-white hover:bg-white/10 rounded-lg">
+                Find Our Office
               </UButton>
-            </div>
-            
-            <div class="mt-12 flex flex-wrap justify-center lg:justify-start gap-6 text-slate-400">
-              <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-map-pin" class="size-5 text-blue-400" />
-                <span class="text-sm font-medium">Cantt Lahore</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-clock" class="size-5 text-blue-400" />
-                <span class="text-sm font-medium">Mon - Sat (8 AM - 3 PM)</span>
-              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Services Section -->
-      <section id="services" class="py-20 sm:py-32 bg-slate-50 scroll-mt-20">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div class="text-center max-w-3xl mx-auto mb-16">
-            <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 mb-6">Comprehensive Legal Expertise</h2>
-            <p class="text-lg text-slate-600">G&Z Legal Nexus provides a wide range of legal services tailored to individuals and businesses. Our proximity to the courts ensures we stay at the heart of the legal process.</p>
-          </div>
-
-          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-              <div class="size-12 bg-blue-50 rounded-xl flex items-center justify-center mb-6">
-                <UIcon name="i-lucide-users" class="size-6 text-blue-900" />
-              </div>
-              <h3 class="text-xl font-bold text-slate-900 mb-4">Civil Litigation</h3>
-              <p class="text-slate-600 leading-relaxed">Expert representation in property disputes, contract enforcement, and tort claims. We navigate complex civil procedures to protect your rights.</p>
+      <!-- Highlights Bar -->
+      <section class="bg-slate-50 border-y border-slate-100">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-8">
+            <div class="flex flex-col items-center md:items-start">
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Category</span>
+              <span class="text-slate-900 font-semibold">{{ businessCategory }}</span>
             </div>
-
-            <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-              <div class="size-12 bg-blue-50 rounded-xl flex items-center justify-center mb-6">
-                <UIcon name="i-lucide-shield-check" class="size-6 text-blue-900" />
-              </div>
-              <h3 class="text-xl font-bold text-slate-900 mb-4">Criminal Defense</h3>
-              <p class="text-slate-600 leading-relaxed">Providing robust defense strategies and legal advocacy in criminal matters, ensuring due process and fair representation before the courts.</p>
+            <div class="flex flex-col items-center md:items-start">
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Location</span>
+              <span class="text-slate-900 font-semibold">{{ businessCity }}, Pakistan</span>
             </div>
-
-            <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-              <div class="size-12 bg-blue-50 rounded-xl flex items-center justify-center mb-6">
-                <UIcon name="i-lucide-home" class="size-6 text-blue-900" />
-              </div>
-              <h3 class="text-xl font-bold text-slate-900 mb-4">Family Law</h3>
-              <p class="text-slate-600 leading-relaxed">Compassionate and confidential handling of matrimonial cases, custody issues, and inheritance matters with a focus on sustainable resolutions.</p>
+            <div v-if="b.open_hours?.[todayDay]" class="flex flex-col items-center md:items-start">
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Today's Hours</span>
+              <span class="text-slate-900 font-semibold">{{ safeArray(b.open_hours[todayDay])[0] }}</span>
             </div>
-
-            <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-              <div class="size-12 bg-blue-50 rounded-xl flex items-center justify-center mb-6">
-                <UIcon name="i-lucide-briefcase" class="size-6 text-blue-900" />
-              </div>
-              <h3 class="text-xl font-bold text-slate-900 mb-4">Corporate Services</h3>
-              <p class="text-slate-600 leading-relaxed">Advising businesses on regulatory compliance, legal documentation, and commercial disputes within the Lahore business ecosystem.</p>
-            </div>
-
-            <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-              <div class="size-12 bg-blue-50 rounded-xl flex items-center justify-center mb-6">
-                <UIcon name="i-lucide-file-text" class="size-6 text-blue-900" />
-              </div>
-              <h3 class="text-xl font-bold text-slate-900 mb-4">Legal Documentation</h3>
-              <p class="text-slate-600 leading-relaxed">Drafting, vetting, and notarizing legal deeds, affidavits, and commercial agreements with precision and professional integrity.</p>
-            </div>
-
-            <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow flex flex-col items-center justify-center text-center border-dashed border-blue-200 bg-blue-50/30">
-              <h3 class="text-xl font-bold text-slate-900 mb-4">Need Specialized Advice?</h3>
-              <p class="text-slate-600 mb-6">Our partners handle diverse legal needs across Pakistan's legal system.</p>
-              <UButton :to="`tel:${b?.phone}`" variant="ghost" color="blue" icon="i-lucide-phone" class="font-bold text-blue-900">
-                Inquire Now
-              </UButton>
+            <div class="flex flex-col items-center md:items-start">
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Neighborhood</span>
+              <span class="text-slate-900 font-semibold">{{ b.complete_address?.borough || 'Cantt' }}</span>
             </div>
           </div>
         </div>
       </section>
 
       <!-- About Section -->
-      <section id="about" class="py-20 sm:py-32 bg-white scroll-mt-20 overflow-hidden">
+      <section id="about" class="py-24 scroll-mt-24">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div class="grid lg:grid-cols-2 gap-16 items-center">
-            <div class="relative">
-              <div class="aspect-4/3 rounded-3xl overflow-hidden shadow-2xl relative z-10">
-                <img :src="aboutImg" 
-                     alt="Professional Legal Environment" 
-                     class="w-full h-full object-cover">
-              </div>
-              <div class="absolute -bottom-10 -right-10 size-64 bg-blue-50 rounded-3xl -z-0 hidden lg:block"></div>
-              <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border-8 border-white/20 size-full rounded-3xl"></div>
-            </div>
-            
+          <div class="grid md:grid-cols-2 gap-16 items-center">
             <div>
-              <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 mb-8 leading-tight">Strategic Legal Representation in the Heart of Lahore</h2>
-              <div class="space-y-6 text-lg text-slate-600 leading-relaxed">
+              <h2 class="text-3xl font-bold text-slate-900 mb-6 tracking-tight">Legal Excellence in the Heart of Lahore</h2>
+              <div class="space-y-4 text-slate-600 text-lg leading-relaxed">
                 <p>
-                  G&Z Legal Nexus is established as a reliable legal center in Cantt, Lahore. Our name, "Nexus," reflects our position as a hub where complex legal challenges meet effective strategies and experienced advocacy.
+                  {{ businessTitle }} is a premier legal firm situated in the Cantt district of Lahore. We pride ourselves on our strategic location opposite the Cantt Courts, allowing us to provide timely and effective legal support to our clients.
                 </p>
                 <p>
-                  Our office is strategically located in Tufail Market, directly opposite the Cantt Courts. This proximity allows our legal team to remain highly responsive to court proceedings, ensuring that our clients' interests are monitored and represented with the highest degree of diligence.
-                </p>
-                <p>
-                  Whether you are seeking advice for a personal matter or professional representation for a business dispute, we combine thorough legal research with a deep understanding of the local judicial landscape to provide results-oriented counsel.
+                  Our firm is built on the pillars of professional integrity, meticulous research, and aggressive advocacy. Whether you require consultation for personal matters or representation in complex litigation, we are dedicated to navigating the legal landscape on your behalf.
                 </p>
               </div>
-              
-              <div class="mt-12 grid grid-cols-2 gap-8 border-t border-slate-100 pt-10">
-                <div>
-                  <div class="text-3xl font-bold text-blue-900 mb-1 leading-none">Chamber 15</div>
-                  <div class="text-sm text-slate-500 uppercase tracking-wide font-semibold">Tufail Market Location</div>
+              <div class="mt-8 flex flex-wrap gap-4">
+                <div v-for="attr in ['Litigation Support', 'Legal Consultation', 'Strategic Advocacy']" :key="attr" class="flex items-center gap-2 text-slate-700 bg-slate-50 px-4 py-2 rounded-lg border border-slate-100">
+                  <UIcon name="i-lucide-check-circle" class="text-slate-500" />
+                  <span class="text-sm font-medium">{{ attr }}</span>
                 </div>
-                <div>
-                  <div class="text-3xl font-bold text-blue-900 mb-1 leading-none">8 AM - 3 PM</div>
-                  <div class="text-sm text-slate-500 uppercase tracking-wide font-semibold">Dedicated Office Hours</div>
-                </div>
+              </div>
+            </div>
+            <div class="relative rounded-2xl overflow-hidden shadow-2xl bg-slate-200 aspect-4/3">
+              <img src="https://images.unsplash.com/photo-1505664194779-8beaceb93744?auto=format&fit=crop&q=80&w=800" 
+                   alt="Law Office Interior" 
+                   class="size-full object-cover" 
+                   width="800" height="600"
+                   loading="lazy"
+                   referrerpolicy="no-referrer" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Services Section -->
+      <section id="services" class="py-24 bg-slate-900 text-white scroll-mt-24">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="text-center max-w-3xl mx-auto mb-16">
+            <h2 class="text-3xl md:text-4xl font-bold mb-6 tracking-tight">Our Areas of Practice</h2>
+            <p class="text-slate-400 text-lg">
+              Providing comprehensive legal support tailored to the specific needs of individuals and businesses in Lahore.
+            </p>
+          </div>
+
+          <div class="grid md:grid-cols-3 gap-8">
+            <div class="p-8 bg-slate-800 rounded-2xl border border-slate-700 hover:border-slate-500 transition-colors">
+              <div class="size-12 bg-white/10 rounded-xl flex items-center justify-center mb-6">
+                <UIcon name="i-lucide-scale" class="size-6 text-white" />
+              </div>
+              <h3 class="text-xl font-bold mb-4">Legal Advocacy</h3>
+              <p class="text-slate-400 leading-relaxed">
+                Expert representation in various legal forums, ensuring your voice is heard and your rights are protected with strategic counsel.
+              </p>
+            </div>
+            <div class="p-8 bg-slate-800 rounded-2xl border border-slate-700 hover:border-slate-500 transition-colors">
+              <div class="size-12 bg-white/10 rounded-xl flex items-center justify-center mb-6">
+                <UIcon name="i-lucide-gavel" class="size-6 text-white" />
+              </div>
+              <h3 class="text-xl font-bold mb-4">Litigation Support</h3>
+              <p class="text-slate-400 leading-relaxed">
+                Comprehensive support throughout the litigation process, from initial case preparation to final resolution in the courts.
+              </p>
+            </div>
+            <div class="p-8 bg-slate-800 rounded-2xl border border-slate-700 hover:border-slate-500 transition-colors">
+              <div class="size-12 bg-white/10 rounded-xl flex items-center justify-center mb-6">
+                <UIcon name="i-lucide-file-text" class="size-6 text-white" />
+              </div>
+              <h3 class="text-xl font-bold mb-4">Professional Consultation</h3>
+              <p class="text-slate-400 leading-relaxed">
+                Reliable advice and documentation services for personal and corporate legal matters, focused on clarity and precision.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Why Us -->
+      <section class="py-24">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="flex flex-col md:flex-row gap-16 items-start">
+            <div class="md:w-1/3">
+              <h2 class="text-3xl font-bold text-slate-900 mb-6 tracking-tight">Dedicated to Your Case</h2>
+              <p class="text-slate-600 mb-8">
+                Choosing the right legal partner is critical. We offer the experience and local knowledge necessary to achieve the best possible outcomes.
+              </p>
+              <UButton v-if="businessPhone" :href="`tel:${businessPhone}`" size="xl" class="bg-(--brand) text-white border-none rounded-lg">
+                Book a Consultation
+              </UButton>
+            </div>
+            <div class="md:w-2/3 grid sm:grid-cols-2 gap-x-12 gap-y-12">
+              <div class="space-y-4">
+                <h3 class="text-lg font-bold text-slate-900">Proximity to Courts</h3>
+                <p class="text-slate-600 text-sm leading-relaxed">
+                  Located directly opposite the Cantt Courts, we provide immediate accessibility for urgent legal matters and hearings.
+                </p>
+              </div>
+              <div class="space-y-4">
+                <h3 class="text-lg font-bold text-slate-900">Professional Integrity</h3>
+                <p class="text-slate-600 text-sm leading-relaxed">
+                  We maintain the highest standards of ethics and confidentiality in every case we handle, ensuring your trust is well-placed.
+                </p>
+              </div>
+              <div class="space-y-4">
+                <h3 class="text-lg font-bold text-slate-900">Local Expertise</h3>
+                <p class="text-slate-600 text-sm leading-relaxed">
+                  Deep understanding of the local legal system in Lahore and the specific procedures of the Cantt district.
+                </p>
+              </div>
+              <div class="space-y-4">
+                <h3 class="text-lg font-bold text-slate-900">Client-Centric Focus</h3>
+                <p class="text-slate-600 text-sm leading-relaxed">
+                  Every legal strategy we develop is tailored to the unique goals and circumstances of our clients.
+                </p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Today's Highlight (Interactive logic) -->
-      <section class="bg-(--brand) py-12 text-white">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-8 text-center md:text-left">
-          <div class="flex items-center gap-4">
-            <div class="size-14 bg-white/10 rounded-full flex items-center justify-center">
-              <UIcon name="i-lucide-calendar-days" class="size-7" />
+      <!-- Opening Hours -->
+      <section id="hours" class="py-24 bg-slate-50 scroll-mt-24">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="bg-white p-8 md:p-12 rounded-3xl shadow-sm border border-slate-100">
+            <div class="text-center mb-10">
+              <h2 class="text-3xl font-bold text-slate-900 mb-4">Consultation Hours</h2>
+              <p class="text-slate-500">We are available for meetings and court appearances during the following times.</p>
             </div>
-            <div>
-              <p class="text-blue-100 text-sm font-medium uppercase tracking-wider mb-1">Today's Schedule</p>
-              <p class="text-xl font-bold">
-                <span v-if="currentDay">
-                  {{ currentDay }}: 
-                  <span v-if="currentDay === 'Sunday'" class="text-red-300">Office Closed</span>
-                  <span v-else>Open 8:00 AM – 3:00 PM</span>
+            
+            <div class="space-y-4">
+              <div v-for="(hours, day) in b.open_hours" :key="day" 
+                   class="flex justify-between items-center py-3 border-b border-slate-50 last:border-0"
+                   :class="{ 'font-bold text-slate-900': todayDay === day }">
+                <span class="flex items-center gap-3">
+                  <span v-if="todayDay === day" class="size-2 bg-blue-600 rounded-full animate-pulse"></span>
+                  {{ day }}
                 </span>
-                <span v-else>Weekly Service Available</span>
+                <span class="text-slate-600">
+                  <template v-if="hours[0] === 'Closed'">
+                    <UBadge color="neutral" variant="soft" class="text-xs uppercase font-bold tracking-tighter">Closed</UBadge>
+                  </template>
+                  <template v-else>
+                    {{ hours[0] }}
+                  </template>
+                </span>
+              </div>
+            </div>
+            
+            <div class="mt-10 p-4 bg-slate-50 rounded-xl flex items-start gap-3">
+              <UIcon name="i-lucide-info" class="size-5 text-slate-400 mt-0.5" />
+              <p class="text-xs text-slate-500 leading-relaxed">
+                * Timings may vary based on court schedules and public holidays. We recommend scheduling an appointment via phone prior to visiting.
               </p>
             </div>
           </div>
-          <UButton :to="`tel:${b?.phone}`" 
-                   size="xl" 
-                   class="bg-white text-blue-900 hover:bg-blue-50 px-8 h-14 rounded-xl text-lg font-bold">
-            Call for Appointment
-          </UButton>
         </div>
       </section>
 
       <!-- Location Section -->
-      <section id="location" class="py-20 sm:py-32 bg-slate-50 scroll-mt-20">
+      <section id="location" class="py-24 scroll-mt-24">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div class="grid lg:grid-cols-2 gap-12 items-start">
-            <div class="bg-white p-10 rounded-3xl shadow-sm border border-slate-100 h-full">
-              <h2 class="text-3xl font-bold text-slate-900 mb-8">Visit Our Chamber</h2>
+          <div class="grid lg:grid-cols-5 gap-12 items-center">
+            <div class="lg:col-span-2 order-2 lg:order-1">
+              <h2 class="text-3xl font-bold text-slate-900 mb-6 tracking-tight">Visit Our Chambers</h2>
+              <p class="text-slate-600 mb-8 text-lg">
+                Our office is located in the Tufail Market, conveniently situated directly across from the Lahore Cantt Courts.
+              </p>
               
-              <div class="space-y-8">
-                <div class="flex gap-6">
-                  <div class="shrink-0 size-12 bg-blue-50 rounded-xl flex items-center justify-center">
-                    <UIcon name="i-lucide-map-pinned" class="size-6 text-blue-900" />
+              <div class="space-y-6">
+                <div class="flex items-start gap-4">
+                  <div class="size-10 bg-slate-100 rounded-lg flex items-center justify-center shrink-0">
+                    <UIcon name="i-lucide-map-pin" class="text-slate-600" />
                   </div>
                   <div>
-                    <h4 class="text-lg font-bold text-slate-900 mb-2">Office Address</h4>
-                    <p class="text-slate-600 leading-relaxed text-pretty">
-                      {{ b?.address }}
-                    </p>
-                    <p class="text-sm text-blue-900 font-semibold mt-2">Opposite Cantt Courts, Lahore</p>
+                    <h4 class="font-bold text-slate-900">Address</h4>
+                    <p class="text-slate-600 text-sm leading-relaxed">{{ b.address }}</p>
                   </div>
                 </div>
-
-                <div class="flex gap-6">
-                  <div class="shrink-0 size-12 bg-blue-50 rounded-xl flex items-center justify-center">
-                    <UIcon name="i-lucide-phone-forwarded" class="size-6 text-blue-900" />
+                
+                <div v-if="businessPhone" class="flex items-start gap-4">
+                  <div class="size-10 bg-slate-100 rounded-lg flex items-center justify-center shrink-0">
+                    <UIcon name="i-lucide-phone" class="text-slate-600" />
                   </div>
                   <div>
-                    <h4 class="text-lg font-bold text-slate-900 mb-2">Direct Contact</h4>
-                    <p class="text-2xl font-bold text-slate-900 mb-1">{{ b?.phone }}</p>
-                    <p class="text-sm text-slate-500">Available during office hours (Mon-Sat)</p>
-                  </div>
-                </div>
-
-                <div class="flex gap-6">
-                  <div class="shrink-0 size-12 bg-blue-50 rounded-xl flex items-center justify-center">
-                    <UIcon name="i-lucide-info" class="size-6 text-blue-900" />
-                  </div>
-                  <div>
-                    <h4 class="text-lg font-bold text-slate-900 mb-2">Access Information</h4>
-                    <p class="text-slate-600">Located in Chamber 15 of Tufail Market. Conveniently accessible for clients attending court dates or seeking immediate legal intervention.</p>
+                    <h4 class="font-bold text-slate-900">Direct Contact</h4>
+                    <p class="text-slate-600 text-sm leading-relaxed">{{ businessPhone }}</p>
                   </div>
                 </div>
               </div>
-
-              <div class="mt-12 flex flex-wrap gap-4">
-                <UButton :to="`https://www.google.com/maps/dir/?api=1&destination=${b?.latitude},${b?.longitude}`" 
-                         target="_blank" 
-                         color="blue" 
-                         variant="solid" 
-                         size="lg" 
-                         icon="i-lucide-navigation"
-                         class="bg-(--brand) px-8 rounded-xl font-bold h-14">
-                  Get Directions
-                </UButton>
-                <UButton :to="b?.link" 
-                         target="_blank" 
-                         variant="outline" 
-                         size="lg" 
-                         icon="i-lucide-map"
-                         class="px-8 rounded-xl font-bold h-14 border-slate-200 text-slate-700 hover:bg-slate-50">
-                  Open in Maps
+              
+              <div class="mt-10">
+                <UButton :href="mapsUrl" target="_blank" block size="xl" class="bg-slate-900 text-white border-none rounded-xl py-4">
+                  <UIcon name="i-lucide-navigation" class="mr-2" />
+                  Get Navigation Directions
                 </UButton>
               </div>
             </div>
-
-            <div class="rounded-3xl overflow-hidden bg-slate-200 h-[400px] lg:h-full min-h-[450px] shadow-sm relative group">
-              <iframe 
-                v-if="b?.latitude && b?.longitude"
-                class="absolute inset-0 w-full h-full grayscale-[20%] group-hover:grayscale-0 transition-all duration-500"
-                :src="`https://www.google.com/maps/embed/v1/place?key=&q=${b?.latitude},${b?.longitude}&center=${b?.latitude},${b?.longitude}&zoom=16`"
-                style="border:0" 
-                allowfullscreen="" 
-                loading="lazy" 
-                referrerpolicy="no-referrer-when-downgrade">
-              </iframe>
-              <div v-else class="absolute inset-0 flex items-center justify-center p-12 text-center text-slate-500 bg-slate-100">
-                <div class="max-w-xs">
-                  <UIcon name="i-lucide-map" class="size-12 mb-4 mx-auto opacity-20" />
-                  <p>Detailed map view is available at our Tufail Market chamber.</p>
+            
+            <div class="lg:col-span-3 order-1 lg:order-2">
+              <div class="aspect-video w-full rounded-3xl overflow-hidden shadow-lg border border-slate-200 bg-slate-100">
+                <iframe
+                  v-if="safeNumber(b.latitude) && safeNumber(b.longitude ?? b.longtitude)"
+                  :src="`https://www.google.com/maps/embed/v1/view?key=&center=${b.latitude},${b.longitude ?? b.longtitude}&zoom=16`"
+                  class="size-full border-0"
+                  allowfullscreen
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                ></iframe>
+                <div v-else class="size-full flex items-center justify-center text-slate-400">
+                  <UIcon name="i-lucide-map" class="size-12 mb-2" />
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- FAQ Section -->
-      <section id="faq" class="py-20 sm:py-32 bg-white scroll-mt-20">
-        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div class="text-center mb-16">
-            <h2 class="text-3xl font-bold text-slate-900 mb-4">Frequently Asked Questions</h2>
-            <p class="text-slate-600">Common information for our prospective clients.</p>
-          </div>
-          
-          <div class="space-y-4">
-            <UAccordion 
-              color="blue" 
-              variant="soft" 
-              size="lg"
-              :items="[
-                { label: 'What are your working hours?', content: 'G&Z Legal Nexus is open from 8:00 AM to 3:00 PM, Monday through Saturday. We are closed on Sundays.' },
-                { label: 'Where exactly is Chamber 15 located?', content: 'Our office is located in Chamber 15, Tufail Market, Tufail Road. We are directly across from the Cantt Courts in Lahore.' },
-                { label: 'Do I need an appointment for a consultation?', content: 'While we welcome inquiries, we recommend scheduling an appointment by phone at ' + b?.phone + ' to ensure a dedicated legal professional is available to discuss your case.' },
-                { label: 'Which courts are you most closely located to?', content: 'Our location is optimized for access to the Cantt Courts in Lahore, though we provide legal services and representation in various jurisdictions throughout the city.' },
-                { label: 'What fields of law do you specialize in?', content: 'We handle a broad spectrum of legal matters including Civil Litigation, Criminal Defense, Family Law, and Corporate legal services.' }
-              ]"
-              class="border-slate-100 rounded-xl overflow-hidden"
-            />
           </div>
         </div>
       </section>
 
       <!-- Contact Section -->
-      <section id="contact" class="py-20 sm:py-32 bg-slate-900 text-white scroll-mt-20">
+      <section id="contact" class="py-24 bg-slate-50 scroll-mt-24">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div class="grid lg:grid-cols-2 gap-20 items-center">
-            <div>
-              <h2 class="text-4xl font-bold mb-8">Discuss Your Case With Us</h2>
-              <p class="text-xl text-slate-300 mb-10 leading-relaxed">
-                Professional legal advice starts with a conversation. Reach out to our chamber today to arrange a consultation regarding your legal needs.
+          <div class="max-w-5xl mx-auto grid md:grid-cols-2 gap-12 bg-white rounded-3xl overflow-hidden shadow-xl border border-slate-100">
+            <div class="p-8 md:p-12 bg-slate-900 text-white">
+              <h2 class="text-3xl font-bold mb-6">Schedule Your Consultation</h2>
+              <p class="text-slate-400 mb-10 text-lg leading-relaxed">
+                Contact us today to discuss your legal requirements. Our team is ready to provide the professional advocacy you deserve.
               </p>
               
-              <div class="space-y-6">
-                <div class="flex items-center gap-6 p-6 rounded-2xl bg-white/5 border border-white/10">
-                  <div class="shrink-0 size-12 bg-blue-500/20 rounded-xl flex items-center justify-center text-blue-400">
+              <div class="space-y-8">
+                <div v-if="businessPhone" class="flex items-center gap-4">
+                  <div class="size-12 rounded-full bg-white/10 flex items-center justify-center">
                     <UIcon name="i-lucide-phone" class="size-6" />
                   </div>
                   <div>
-                    <p class="text-sm text-slate-400 uppercase tracking-widest font-bold">Call the Office</p>
-                    <p class="text-xl font-bold">{{ b?.phone }}</p>
+                    <p class="text-xs text-slate-400 uppercase font-bold tracking-widest">Call Us</p>
+                    <a :href="`tel:${businessPhone}`" class="text-xl font-medium hover:text-blue-400">{{ businessPhone }}</a>
                   </div>
                 </div>
-
-                <div class="flex items-center gap-6 p-6 rounded-2xl bg-white/5 border border-white/10">
-                  <div class="shrink-0 size-12 bg-blue-500/20 rounded-xl flex items-center justify-center text-blue-400">
-                    <UIcon name="i-lucide-mail" class="size-6" />
+                
+                <div class="flex items-center gap-4">
+                  <div class="size-12 rounded-full bg-white/10 flex items-center justify-center">
+                    <UIcon name="i-lucide-clock" class="size-6" />
                   </div>
                   <div>
-                    <p class="text-sm text-slate-400 uppercase tracking-widest font-bold">Email Inquiry</p>
-                    <p class="text-xl font-bold">{{ b?.emails?.[0] || 'info@gzlegalnexus.com' }}</p>
+                    <p class="text-xs text-slate-400 uppercase font-bold tracking-widest">Consultation Hours</p>
+                    <p class="text-xl font-medium">Mon - Sat, 8:00 AM - 3:00 PM</p>
                   </div>
                 </div>
               </div>
             </div>
-
-            <div class="bg-white rounded-3xl p-8 sm:p-10 text-slate-900 shadow-2xl">
-              <div v-if="formStatus === 'success'" class="py-12 text-center animate-in fade-in zoom-in">
-                <div class="size-20 bg-green-50 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <UIcon name="i-lucide-check-circle" class="size-12" />
+            
+            <div class="p-8 md:p-12">
+              <form v-if="businessEmail" @submit.prevent="handleSubmit" class="space-y-5">
+                <div>
+                  <label for="name" class="block text-sm font-bold text-slate-700 mb-2">Full Name</label>
+                  <input id="name" v-model="form.name" type="text" required maxlength="100" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900 focus:outline-hidden transition-all" placeholder="Enter your name" />
                 </div>
-                <h3 class="text-2xl font-bold mb-4">Request Initiated</h3>
-                <p class="text-slate-600 mb-8">Your email application should have opened with your message. Please send it to complete your inquiry.</p>
-                <UButton @click="formStatus = 'idle'" variant="soft" color="slate">Go Back</UButton>
-              </div>
-
-              <form v-else @submit.prevent="handleFormSubmit" class="space-y-6">
+                <div>
+                  <label for="email" class="block text-sm font-bold text-slate-700 mb-2">Email Address</label>
+                  <input id="email" v-model="form.email" type="email" required maxlength="254" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900 focus:outline-hidden transition-all" placeholder="your@email.com" />
+                </div>
+                <div>
+                  <label for="phone" class="block text-sm font-bold text-slate-700 mb-2">Phone Number (Optional)</label>
+                  <input id="phone" v-model="form.phone" type="tel" maxlength="30" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900 focus:outline-hidden transition-all" placeholder="+92 ..." />
+                </div>
+                <div>
+                  <label for="message" class="block text-sm font-bold text-slate-700 mb-2">Legal Inquiry</label>
+                  <textarea id="message" v-model="form.message" required maxlength="2000" rows="4" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900 focus:outline-hidden transition-all resize-none" placeholder="How can we assist you?"></textarea>
+                </div>
+                
                 <!-- Honeypot -->
                 <div class="hidden" aria-hidden="true">
-                  <input v-model="formData.website" type="text" tabindex="-1" autocomplete="off">
+                  <input v-model="form.website" type="text" tabindex="-1" autocomplete="off" />
                 </div>
 
-                <div class="grid sm:grid-cols-2 gap-6">
-                  <div class="space-y-2">
-                    <label for="name" class="text-sm font-bold text-slate-700">Full Name *</label>
-                    <input id="name" 
-                           v-model="formData.name" 
-                           required 
-                           type="text" 
-                           maxlength="100"
-                           class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-900/10 focus:border-blue-900 outline-hidden transition-all"
-                           placeholder="Enter your name">
-                  </div>
-                  <div class="space-y-2">
-                    <label for="email" class="text-sm font-bold text-slate-700">Email Address *</label>
-                    <input id="email" 
-                           v-model="formData.email" 
-                           required 
-                           type="email" 
-                           maxlength="254"
-                           class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-900/10 focus:border-blue-900 outline-hidden transition-all"
-                           placeholder="your@email.com">
-                  </div>
+                <div v-if="contactStatus === 'success'" class="p-4 bg-green-50 text-green-700 rounded-xl text-sm font-medium animate-pulse">
+                  Your email application has been opened. Please complete the send action there.
+                </div>
+                <div v-else-if="contactStatus === 'error'" class="p-4 bg-red-50 text-red-700 rounded-xl text-sm">
+                  Failed to open email app. Please contact us directly at {{ businessEmail }}.
                 </div>
 
-                <div class="space-y-2">
-                  <label for="phone" class="text-sm font-bold text-slate-700">Phone Number (Optional)</label>
-                  <input id="phone" 
-                         v-model="formData.phone" 
-                         type="tel" 
-                         maxlength="30"
-                         class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-900/10 focus:border-blue-900 outline-hidden transition-all"
-                         placeholder="+92 XXX XXXXXXX">
-                </div>
-
-                <div class="space-y-2">
-                  <label for="message" class="text-sm font-bold text-slate-700">Legal Inquiry *</label>
-                  <textarea id="message" 
-                            v-model="formData.message" 
-                            required 
-                            rows="5" 
-                            maxlength="2000"
-                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-900/10 focus:border-blue-900 outline-hidden transition-all resize-none"
-                            placeholder="Briefly describe your legal matter..."></textarea>
-                </div>
-
-                <div class="pt-2">
-                  <button type="submit" 
-                          :disabled="formStatus === 'sending'"
-                          class="w-full bg-(--brand) hover:bg-(--brand-dark) text-white font-bold py-4 px-8 rounded-xl shadow-lg shadow-blue-900/20 transition-all disabled:opacity-50">
-                    Prepare Email Inquiry
-                  </button>
-                  <p class="mt-4 text-xs text-slate-500 text-center">
-                    This form opens your email app with your message ready to send.
-                  </p>
-                </div>
+                <button type="submit" :disabled="contactStatus === 'sending'" class="w-full py-4 bg-slate-900 text-white font-bold rounded-xl hover:bg-black transition-colors disabled:opacity-50">
+                  {{ contactStatus === 'sending' ? 'Preparing Email...' : 'Open Email App to Send' }}
+                </button>
+                <p class="text-center text-xs text-slate-400">
+                  This form opens your email app with your message ready to send.
+                </p>
               </form>
+              <div v-else class="h-full flex flex-col items-center justify-center text-center p-6 space-y-6">
+                <UIcon name="i-lucide-info" class="size-16 text-slate-200" />
+                <h3 class="text-xl font-bold text-slate-900">Direct Inquiries</h3>
+                <p class="text-slate-500">
+                  For all legal matters and consultations, please visit our chambers or contact us directly via telephone.
+                </p>
+                <UButton v-if="businessPhone" :href="`tel:${businessPhone}`" size="xl" class="bg-slate-900 text-white rounded-xl">
+                  Call Now: {{ businessPhone }}
+                </UButton>
+              </div>
             </div>
           </div>
         </div>
@@ -665,108 +607,74 @@ const aboutImg = "https://images.unsplash.com/photo-1505664194779-8beaceb93744?a
     </main>
 
     <!-- Footer -->
-    <footer class="bg-slate-50 py-16 border-t border-slate-200">
+    <footer class="bg-white border-t border-slate-100 pt-20 pb-10">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
-          <div class="lg:col-span-2">
-            <h3 class="text-2xl font-bold text-blue-900 mb-6">{{ businessName }}</h3>
-            <p class="text-slate-600 max-w-md leading-relaxed mb-8">
-              A premier law firm located in the legal heart of Lahore. Strategically positioned opposite the Cantt Courts to offer accessible, timely, and professional legal advocacy across various legal disciplines.
+        <div class="grid md:grid-cols-4 gap-12 mb-16">
+          <div class="col-span-2">
+            <a href="#" class="text-2xl font-bold text-slate-900 mb-6 block">{{ businessTitle }}</a>
+            <p class="text-slate-500 max-w-sm leading-relaxed">
+              A dedicated law firm based in Lahore Cantt, providing expert legal counsel and representation across from the Cantt Courts. Committed to integrity and justice.
             </p>
-            <div class="flex gap-4">
-              <UButton :to="b?.link" target="_blank" icon="i-lucide-map" variant="ghost" color="blue" />
-              <UButton v-if="b?.phone" :to="`tel:${b.phone}`" icon="i-lucide-phone" variant="ghost" color="blue" />
-            </div>
           </div>
-
           <div>
-            <h4 class="font-bold text-slate-900 mb-6 uppercase tracking-wider text-sm">Navigation</h4>
+            <h4 class="font-bold text-slate-900 mb-6 uppercase text-xs tracking-widest">Navigation</h4>
             <ul class="space-y-4">
-              <li v-for="link in navLinks" :key="link.name">
-                <a :href="link.href" class="text-slate-600 hover:text-blue-900 transition-colors">{{ link.name }}</a>
+              <li v-for="link in navLinks" :key="link.to">
+                <a :href="link.to" class="text-slate-500 hover:text-slate-900 transition-colors">{{ link.label }}</a>
               </li>
             </ul>
           </div>
-
           <div>
-            <h4 class="font-bold text-slate-900 mb-6 uppercase tracking-wider text-sm">Chamber 15</h4>
-            <p class="text-slate-600 text-sm leading-relaxed mb-4">
-              {{ b?.address }}
-            </p>
-            <p class="text-slate-900 font-bold">{{ b?.phone }}</p>
+            <h4 class="font-bold text-slate-900 mb-6 uppercase text-xs tracking-widest">Visit Us</h4>
+            <p class="text-slate-500 text-sm leading-relaxed mb-4">{{ b.address }}</p>
+            <p class="text-slate-900 font-bold">{{ businessPhone }}</p>
           </div>
         </div>
-
-        <div class="pt-8 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500">
-          <p>© {{ new Date().getFullYear() }} {{ businessName }}. All rights reserved.</p>
-          <div class="flex items-center gap-6">
-            <span class="flex items-center gap-1">
-              <UIcon name="i-lucide-globe" class="size-4" />
-              Lahore, Pakistan
-            </span>
+        <div class="border-t border-slate-50 pt-10 flex flex-col md:flex-row justify-between items-center gap-4">
+          <p class="text-slate-400 text-sm">&copy; {{ new Date().getFullYear() }} {{ businessTitle }}. All rights reserved.</p>
+          <div class="flex gap-6">
+            <a v-if="b.link" :href="b.link" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-slate-600 transition-colors">
+              <UIcon name="i-lucide-map" class="size-5" />
+            </a>
           </div>
         </div>
       </div>
     </footer>
 
-    <!-- Mobile Sticky Action Bar -->
-    <div class="md:hidden fixed bottom-6 left-4 right-4 z-40">
-      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 flex gap-2">
-        <UButton :to="`tel:${b?.phone}`" 
-                 block 
-                 size="lg" 
-                 class="flex-1 bg-(--brand) py-4 rounded-xl font-bold"
-                 icon="i-lucide-phone">
-          Call Now
-        </UButton>
-        <UButton :to="`https://www.google.com/maps/dir/?api=1&destination=${b?.latitude},${b?.longitude}`" 
-                 target="_blank"
-                 variant="soft" 
-                 color="blue" 
-                 class="flex-1 py-4 rounded-xl font-bold"
-                 icon="i-lucide-navigation">
-          Directions
-        </UButton>
-      </div>
+    <!-- Mobile Sticky Bar -->
+    <div v-if="!isClosed" class="md:hidden fixed bottom-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 flex gap-4 z-[100] pb-[calc(12px+env(safe-area-inset-bottom))]">
+      <UButton v-if="businessPhone" :href="`tel:${businessPhone}`" block size="xl" class="flex-1 bg-(--brand) text-white border-none rounded-xl">
+        <UIcon name="i-lucide-phone" class="mr-2" />
+        Call Now
+      </UButton>
+      <UButton :href="mapsUrl" target="_blank" block size="xl" variant="outline" class="flex-1 border-slate-200 text-slate-900 rounded-xl">
+        <UIcon name="i-lucide-map" class="mr-2" />
+        Directions
+      </UButton>
     </div>
   </div>
 </template>
 
 <style>
-/* Custom transitions and refinements */
-.animate-in {
-  animation-duration: 0.8s;
-  animation-fill-mode: both;
+:root {
+  --brand: #1e293b;
+  --brand-dark: #0f172a;
+  --brand-soft: #f1f5f9;
+  --brand-ink: #1e293b;
 }
 
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+/* Custom scrollbar for better visual quality */
+::-webkit-scrollbar {
+  width: 8px;
 }
-
-@keyframes slide-in-from-bottom-8 {
-  from { transform: translateY(2rem); }
-  to { transform: translateY(0); }
+::-webkit-scrollbar-track {
+  background: #f8fafc;
 }
-
-@keyframes zoom-in {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
 }
-
-.fade-in { animation-name: fade-in; }
-.slide-in-from-bottom-8 { animation-name: slide-in-from-bottom-8; }
-.zoom-in { animation-name: zoom-in; }
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-in {
-    animation: none !important;
-  }
-}
-
-/* Ensure no horizontal overflow at small screen widths */
-html, body {
-  overflow-x: hidden;
-  width: 100%;
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 </style>

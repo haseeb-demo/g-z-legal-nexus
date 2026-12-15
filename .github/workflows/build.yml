@@ -90,6 +90,7 @@ jobs:
 
       - name: Generate Nuxt site
         env:
+          NUXT_SITE_URL: https://${{ github.repository_owner }}.github.io
           NUXT_APP_BASE_URL: /${{ github.event.repository.name }}/
         run: pnpm generate
 
