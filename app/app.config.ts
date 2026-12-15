@@ -34,7 +34,7 @@ export default defineAppConfig({
   },
   // props merged into EVERY variant (variant props win on conflict)
   ogImageDefaults: {
-    endpoint: `${useRuntimeConfig().public.is_demo ? '' : '/'}api/info.json`
+    endpoint: `${import.meta.env.NUXT_PUBLIC_IS_DEMO === 'true' ? '' : '/'}api/info.json`
   } as Record<string, unknown>,
 
   ogImages: [
