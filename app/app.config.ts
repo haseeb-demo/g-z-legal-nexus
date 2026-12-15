@@ -34,7 +34,7 @@ export default defineAppConfig({
   },
   // props merged into EVERY variant (variant props win on conflict)
   ogImageDefaults: {
-    endpoint: '/api/info.json'
+    endpoint: `${useRuntimeConfig().public.is_demo ? '' : '/'}api/info.json`
   } as Record<string, unknown>,
 
   ogImages: [
