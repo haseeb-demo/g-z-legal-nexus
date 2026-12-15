@@ -1,0 +1,84 @@
+{
+  "longitude": 74.3798302,
+  "input_id": "cc09fc3a-ee1a-4aab-be85-0a7ea41b13db",
+  "link": "https://www.google.com/maps/place/G%26Z+Legal+Nexus/data=!4m7!3m6!1s0x3919059f0b1899f9:0x8c18ca419250829b!8m2!3d31.5452682!4d74.3798302!16s%2Fg%2F11fp3lsm_h!19sChIJ-ZkYC58FGTkRm4JQkkHKGIw?authuser=0&hl=en&g_ep=EgoyMDI2MTIwMi4wIJJjKgBIAVAD&rclk=1",
+  "cid": "10095040947727401627",
+  "title": "G&Z Legal Nexus",
+  "categories": [
+    "Law firm"
+  ],
+  "category": "Law firm",
+  "address": "Chamber 15, Tufail market, Tufail Rd, opposite Cantt courts, Cantt, Lahore, 54810, Pakistan",
+  "open_hours": {
+    "Friday": [
+      "8 AM–3 PM"
+    ],
+    "Monday": [
+      "8 AM–3 PM"
+    ],
+    "Saturday": [
+      "8 AM–3 PM"
+    ],
+    "Sunday": [
+      "Closed"
+    ],
+    "Thursday": [
+      "8 AM–3 PM"
+    ],
+    "Tuesday": [
+      "8 AM–3 PM"
+    ],
+    "Wednesday": [
+      "8 AM–3 PM"
+    ]
+  },
+  "popular_times": {},
+  "web_site": "",
+  "phone": "+92 345 4219927",
+  "plus_code": "G9WH+4W Lahore, Pakistan",
+  "review_count": 0,
+  "review_rating": 0,
+  "reviews_per_rating": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0
+  },
+  "latitude": 31.5452682,
+  "longtitude": 74.3798302,
+  "status": "",
+  "description": "",
+  "reviews_link": "",
+  "thumbnail": "",
+  "timezone": "Asia/Karachi",
+  "price_range": "",
+  "data_id": "0x3919059f0b1899f9:0x8c18ca419250829b",
+  "street_view_url": "",
+  "place_id": "ChIJ-ZkYC58FGTkRm4JQkkHKGIw",
+  "images": [],
+  "reservations": null,
+  "order_online": null,
+  "menu": {
+    "link": "",
+    "source": ""
+  },
+  "owner": {
+    "id": "106241136402713953497",
+    "name": "G&Z Legal Nexus (Owner)",
+    "link": "https://www.google.com/maps/contrib/106241136402713953497"
+  },
+  "complete_address": {
+    "borough": "Cantt",
+    "street": "Chamber 15, Tufail market, Tufail Rd, opposite Cantt courts",
+    "city": "Lahore",
+    "postal_code": "54810",
+    "state": "",
+    "country": "PK"
+  },
+  "credit_cards_accepted": null,
+  "about": null,
+  "user_reviews": [],
+  "user_reviews_extended": null,
+  "emails": null
+}
