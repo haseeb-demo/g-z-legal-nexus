@@ -42,6 +42,19 @@ jobs:
           ref: main
           path: demo-repo
 
+      - name: setup ffmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            echo "Installing ffmpeg"
+            SUDO=""
+            [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            export DEBIAN_FRONTEND=noninteractive
+            $SUDO apt-get update -qq
+            $SUDO apt-get install -y -qq --no-install-recommends ffmpeg \
+              || { echo "Error: failed to install ffmpeg"; exit 1; }
+          fi
+          ffmpeg -version | head -n 1
+
       # Copy DEMO_BASE contents into the workspace root.
       - name: Setup project root
         shell: bash
